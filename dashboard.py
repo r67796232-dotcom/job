@@ -139,8 +139,13 @@ PAGE = r"""<!doctype html>
     }
 
     .result-count { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-    .job-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-    .job-card { min-width: 0; padding: 16px; }
+    .job-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+    .job-card {
+      min-width: 0;
+      padding: 18px;
+      border-color: #cbd5e1;
+      box-shadow: 0 5px 16px #17203314;
+    }
     .job-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .job-title { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
     .source-badge { flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; background: #f0f2f6; color: #465166; font-size: 12px; }
@@ -158,7 +163,7 @@ PAGE = r"""<!doctype html>
       .top { align-items: flex-start; flex-direction: column; }
       .toolbar { grid-template-columns: minmax(0, 1fr); }
       .panel { padding: 12px; }
-      .job-grid { grid-template-columns: minmax(0, 1fr); }
+      .job-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     }
 
     @media (max-width: 360px) {
