@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
@@ -14,7 +15,7 @@ def load_jobs():
             f"Job database not found: {DATABASE}. Run main.py first."
         )
 
-    with sqlite3.connect(DATABASE) as connection:
+    with closing(sqlite3.connect(DATABASE)) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """

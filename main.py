@@ -1,6 +1,7 @@
 import os, re, html, sqlite3, hashlib, logging, sys, smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
@@ -135,6 +136,44 @@ def main():
     fresh=store_new(fetch_jobs())
     log.info("%d new IT jobs",len(fresh))
     send_email(fresh)
+
+def app(environ, start_response):
+    method = environ.get("REQUEST_METHOD", "GET").upper()
+    path = environ.get("PATH_INFO", "/")
+
+    if path == "/health" and method in ("GET", "HEAD"):
+        status = "200 OK"
+        content_type = "text/plain; charset=utf-8"
+        body = b"ok"
+    elif method not in ("GET", "HEAD"):
+        status = "405 Method Not Allowed"
+        content_type = "text/plain; charset=utf-8"
+        body = b"Method not allowed"
+    elif path in ("/", "/index.html", "/dashboard.html"):
+        from dashboard import load_jobs, render_dashboard
+
+        if not Path(DB).is_file():
+            store_new(fetch_jobs())
+        status = "200 OK"
+        content_type = "text/html; charset=utf-8"
+        body = render_dashboard(load_jobs()).encode("utf-8")
+    else:
+        status = "404 Not Found"
+        content_type = "text/plain; charset=utf-8"
+        body = b"Not found"
+
+    response_length = len(body)
+    if method == "HEAD":
+        body = b""
+    start_response(
+        status,
+        [
+            ("Content-Type", content_type),
+            ("Content-Length", str(response_length)),
+            ("Cache-Control", "no-store"),
+        ],
+    )
+    return [body]
 
 if __name__=="__main__":
     try: main()
