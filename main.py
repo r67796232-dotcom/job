@@ -5,6 +5,7 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 from dashboard import database_path, load_jobs, render_dashboard
+from job_filter import is_it
 
 load_dotenv()
 
@@ -13,12 +14,6 @@ log = logging.getLogger("job-alert")
 DB = str(database_path())
 DAYS_BACK = int(os.getenv("DAYS_BACK","7"))
 MAX_EMAIL_JOBS = int(os.getenv("MAX_EMAIL_JOBS","100"))
-IT_TERMS = ("software","developer","engineer","programmer","frontend","front-end","backend","back-end",
-"full stack","full-stack","web","mobile","android","ios","react","python","java","javascript",
-"typescript","node","php","golang","devops","cloud","aws","azure","kubernetes","security","cyber",
-"data engineer","data analyst","data scientist","machine learning","artificial intelligence",
-"qa","quality assurance","test automation","database","sql","network","systems administrator",
-"it support","technical support","product manager","ui","ux","technical writer","embedded","firmware")
 
 def clean(value):
     value = html.unescape(str(value or ""))
@@ -71,10 +66,6 @@ def fetch_jobs():
         log.info("Arbeitnow: %d listings (up to 3 pages)",total)
     except Exception as e: log.warning("Arbeitnow feed failed: %s",e)
     return jobs
-
-def is_it(job):
-    text=" ".join([job["title"],job["description"],job["category"]]).lower()
-    return any(term in text for term in IT_TERMS)
 
 def store_new(jobs):
     Path(DB).parent.mkdir(parents=True, exist_ok=True)

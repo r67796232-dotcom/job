@@ -5,6 +5,9 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
+from job_filter import is_it, job_category
+from job_locations import all_country_names, country_for_job
+
 
 def database_path():
     configured = Path(os.getenv("DB_PATH", "jobs.sqlite3"))
@@ -28,18 +31,27 @@ def load_jobs():
         rows = connection.execute(
             """
             SELECT source, title, company, location, workplace, salary,
-                   job_type, posted, url
+                   job_type, category, posted, url
             FROM jobs
             ORDER BY CASE WHEN posted = '' THEN 1 ELSE 0 END, posted DESC
             """
         ).fetchall()
-    return [dict(row) for row in rows]
+    jobs = []
+    for row in rows:
+        job = dict(row)
+        if is_it(job):
+            job["display_category"] = job_category(job)
+            job["country"] = country_for_job(job)
+            jobs.append(job)
+    return jobs
 
 
 def render_dashboard(jobs):
     data = json.dumps(jobs, ensure_ascii=True)
     data = data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    return PAGE.replace("__JOBS_DATA__", data)
+    countries = json.dumps(all_country_names(), ensure_ascii=True)
+    countries = countries.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return PAGE.replace("__JOBS_DATA__", data).replace("__COUNTRY_NAMES__", countries)
 
 
 PAGE = r"""<!doctype html>
@@ -85,6 +97,44 @@ PAGE = r"""<!doctype html>
     h1 { margin: 0 0 4px; font-size: clamp(24px, 4vw, 32px); line-height: 1.2; }
     .subtitle { margin: 0; color: var(--muted); }
     .badge { flex: 0 0 auto; padding: 7px 12px; border-radius: 999px; background: #e8efff; color: #2148a8; font-weight: 600; }
+    .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; margin: 16px 0 22px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+    .nav-item { position: relative; }
+    .nav-item summary { cursor: pointer; list-style: none; padding: 7px 0; color: #354052; font-weight: 500; }
+    .nav-item summary::-webkit-details-marker { display: none; }
+    .nav-item summary::after { content: "⌄"; margin-left: 6px; color: var(--muted); }
+    .nav-menu {
+      position: absolute;
+      z-index: 10;
+      top: calc(100% + 4px);
+      left: 0;
+      width: max-content;
+      min-width: 220px;
+      max-width: min(320px, calc(100vw - 24px));
+      max-height: min(65vh, 360px);
+      overflow: auto;
+      padding: 7px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      box-shadow: 0 10px 28px #1720331f;
+    }
+    .nav-menu button {
+      display: block;
+      width: 100%;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .nav-menu button:hover { background: #f0f4fb; }
+    .nav-menu p { margin: 5px 8px; color: var(--muted); }
+    .post-job summary { padding: 8px 13px; border-radius: 8px; background: #087c9b; color: white; font-weight: 600; }
+    .post-job summary::after { color: white; }
+    .nav-item:last-child { margin-left: auto; }
 
     .stats {
       display: grid;
@@ -161,6 +211,9 @@ PAGE = r"""<!doctype html>
     @media (max-width: 700px) {
       main { width: min(100% - 24px, 1240px); padding-top: 20px; }
       .top { align-items: flex-start; flex-direction: column; }
+      .site-nav { gap: 4px 18px; margin-top: 12px; }
+      .nav-item:nth-last-child(-n+2) .nav-menu { right: 0; left: auto; }
+      .nav-item:last-child { margin-left: 0; }
       .toolbar { grid-template-columns: minmax(0, 1fr); }
       .panel { padding: 12px; }
       .job-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -183,19 +236,58 @@ PAGE = r"""<!doctype html>
       <span class="badge">Local dashboard · no email required</span>
     </header>
 
+    <nav class="site-nav" aria-label="Main navigation">
+      <details class="nav-item">
+        <summary>Popular</summary>
+        <div class="nav-menu">
+          <button type="button" data-popular="recent">Recently posted</button>
+          <button type="button" data-popular="remote">Remote roles</button>
+          <button type="button" data-popular="salary">Salary disclosed</button>
+        </div>
+      </details>
+      <details class="nav-item">
+        <summary>Countries</summary>
+        <div class="nav-menu" id="countryMenu"></div>
+      </details>
+      <details class="nav-item">
+        <summary>Categories</summary>
+        <div class="nav-menu" id="categoryMenu"></div>
+      </details>
+      <details class="nav-item">
+        <summary>Tools</summary>
+        <div class="nav-menu">
+          <button type="button" id="focusSearch">Search listings</button>
+          <button type="button" id="clearFilters">Clear all filters</button>
+        </div>
+      </details>
+      <details class="nav-item">
+        <summary>Blog</summary>
+        <div class="nav-menu"><p>Tip: choose a category or location, then verify every detail on the original job listing.</p></div>
+      </details>
+      <details class="nav-item">
+        <summary>About</summary>
+        <div class="nav-menu"><p>This dashboard combines public listings from Remotive and Arbeitnow. Coverage is not exhaustive.</p></div>
+      </details>
+      <details class="nav-item post-job">
+        <summary>+ Post a Job</summary>
+        <div class="nav-menu"><p>This dashboard aggregates public feeds and does not accept job submissions. Submit jobs through the original job board.</p></div>
+      </details>
+    </nav>
+
     <section class="stats" aria-label="Job listing summary">
-      <article class="stat"><div class="stat-label">Saved listings</div><div class="stat-value" id="total">-</div></article>
+      <article class="stat"><div class="stat-label">Relevant IT roles</div><div class="stat-value" id="total">-</div></article>
+      <article class="stat"><div class="stat-label">Countries/regions</div><div class="stat-value" id="countryCount">-</div></article>
       <article class="stat"><div class="stat-label">Job sources</div><div class="stat-value" id="sources">-</div></article>
       <article class="stat"><div class="stat-label">Salary disclosed</div><div class="stat-value" id="salaryCount">-</div></article>
     </section>
 
-    <p class="note">The app's IT keyword filter is broad, so some saved listings may not be IT roles. Check the original listing for current details, eligibility, and salary.</p>
+    <p class="note">Listings are filtered by job title and source category to reduce unrelated matches. Confirm the role, work arrangement, eligibility, and salary on the original listing.</p>
 
     <section class="panel" aria-label="Job listings">
       <div class="toolbar">
         <input id="search" type="search" placeholder="Search title, company, location..." aria-label="Search jobs">
-        <select id="source" aria-label="Filter by source"><option value="">All sources</option></select>
-        <select id="workplace" aria-label="Filter by work mode"><option value="">All work modes</option></select>
+        <select id="country" aria-label="Filter by country"><option value="">All countries</option></select>
+        <select id="category" aria-label="Filter by IT category"><option value="">All IT categories</option></select>
       </div>
       <p class="result-count" id="count" aria-live="polite"></p>
       <div class="job-grid" id="results"></div>
@@ -204,8 +296,18 @@ PAGE = r"""<!doctype html>
 
   <script>
     const jobs = __JOBS_DATA__;
+    const allCountryNames = __COUNTRY_NAMES__;
     const byId = id => document.getElementById(id);
     const uniqueValues = key => [...new Set(jobs.map(job => job[key]).filter(Boolean))].sort();
+    const countryCounts = new Map();
+    for (const job of jobs) {
+      countryCounts.set(job.country, (countryCounts.get(job.country) || 0) + 1);
+    }
+    const countryOptions = [
+      "India",
+      ...allCountryNames.filter(country => country !== "India"),
+      ...uniqueValues("country").filter(country => !allCountryNames.includes(country))
+    ];
 
     function populateSelect(id, values) {
       const select = byId(id);
@@ -222,6 +324,17 @@ PAGE = r"""<!doctype html>
       const date = new Date(value);
       return Number.isNaN(date.getTime()) ? "Not provided" : date.toLocaleDateString();
     }
+
+    function workArrangement(job) {
+      return job.workplace === "Remote" ? "Remote" : "Not specified (check listing)";
+    }
+
+    let activePopular = "";
+    const activePopularLabels = {
+      recent: "posted in the last 7 days",
+      remote: "remote only",
+      salary: "salary disclosed"
+    };
 
     function createDetail(label, value) {
       const wrapper = document.createElement("div");
@@ -255,8 +368,10 @@ PAGE = r"""<!doctype html>
       const details = document.createElement("dl");
       details.className = "details";
       details.append(
+        createDetail("Category", job.display_category),
+        createDetail("Country", job.country),
         createDetail("Location", job.location),
-        createDetail("Work mode", job.workplace),
+        createDetail("Work mode", workArrangement(job)),
         createDetail("Salary", job.salary),
         createDetail("Job type", job.job_type),
         createDetail("Posted", formatDate(job.posted))
@@ -277,16 +392,22 @@ PAGE = r"""<!doctype html>
 
     function render() {
       const query = byId("search").value.trim().toLowerCase();
-      const source = byId("source").value;
-      const workplace = byId("workplace").value;
+      const country = byId("country").value;
+      const category = byId("category").value;
+      const recentCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
       const filtered = jobs.filter(job => {
         const searchable = Object.values(job).join(" ").toLowerCase();
-        return (!source || job.source === source)
-          && (!workplace || job.workplace === workplace)
+        const postedAt = job.posted ? new Date(job.posted).getTime() : NaN;
+        return (!country || job.country === country)
+          && (!category || job.display_category === category)
+          && (activePopular !== "recent" || (Number.isFinite(postedAt) && postedAt >= recentCutoff))
+          && (activePopular !== "remote" || workArrangement(job) === "Remote")
+          && (activePopular !== "salary" || (job.salary && job.salary !== "Not disclosed"))
           && (!query || searchable.includes(query));
       });
 
-      byId("count").textContent = `Showing ${filtered.length.toLocaleString()} of ${jobs.length.toLocaleString()} listings`;
+      const activeLabel = activePopular ? ` · ${activePopularLabels[activePopular]}` : "";
+      byId("count").textContent = `Showing ${filtered.length.toLocaleString()} of ${jobs.length.toLocaleString()} relevant IT listings${activeLabel}`;
       const results = byId("results");
       const cards = document.createDocumentFragment();
       if (filtered.length === 0) {
@@ -300,14 +421,80 @@ PAGE = r"""<!doctype html>
       results.replaceChildren(cards);
     }
 
-    populateSelect("source", uniqueValues("source"));
-    populateSelect("workplace", uniqueValues("workplace"));
+    function addMenuButton(menu, label, action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        action();
+        menu.closest("details").open = false;
+      });
+      menu.append(button);
+    }
+
+    function populateCountryMenu() {
+      const menu = byId("countryMenu");
+      for (const country of countryOptions) {
+        const count = countryCounts.get(country) || 0;
+        addMenuButton(menu, `${country} (${count})`, () => {
+          byId("country").value = country;
+          render();
+        });
+      }
+    }
+
+    function populateCountrySelect() {
+      const select = byId("country");
+      for (const country of countryOptions) {
+        const option = document.createElement("option");
+        option.value = country;
+        option.textContent = `${country} (${countryCounts.get(country) || 0})`;
+        select.append(option);
+      }
+    }
+
+    function populateCategoryMenu() {
+      const menu = byId("categoryMenu");
+      for (const category of uniqueValues("display_category")) {
+        const count = jobs.filter(job => job.display_category === category).length;
+        addMenuButton(menu, `${category} (${count})`, () => {
+          byId("category").value = category;
+          render();
+        });
+      }
+    }
+
+    populateCountrySelect();
+    populateSelect("category", uniqueValues("display_category"));
+    populateCountryMenu();
+    populateCategoryMenu();
     byId("total").textContent = jobs.length.toLocaleString();
+    byId("countryCount").textContent = uniqueValues("country").length.toLocaleString();
     byId("sources").textContent = uniqueValues("source").length.toLocaleString();
     byId("salaryCount").textContent = jobs.filter(job => job.salary && job.salary !== "Not disclosed").length.toLocaleString();
     byId("search").addEventListener("input", render);
-    byId("source").addEventListener("change", render);
-    byId("workplace").addEventListener("change", render);
+    byId("country").addEventListener("change", render);
+    byId("category").addEventListener("change", render);
+    document.querySelectorAll("[data-popular]").forEach(button => {
+      button.addEventListener("click", () => {
+        const filter = button.dataset.popular;
+        activePopular = activePopular === filter ? "" : filter;
+        render();
+        button.closest("details").open = false;
+      });
+    });
+    byId("focusSearch").addEventListener("click", () => {
+      byId("search").focus();
+      byId("focusSearch").closest("details").open = false;
+    });
+    byId("clearFilters").addEventListener("click", () => {
+      byId("search").value = "";
+      byId("country").value = "";
+      byId("category").value = "";
+      activePopular = "";
+      render();
+      byId("clearFilters").closest("details").open = false;
+    });
     render();
   </script>
 </body>

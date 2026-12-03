@@ -18,7 +18,7 @@ Daily email digest for new IT listings. Includes fresher and experienced opportu
 After running the job scanner, create or refresh the searchable dashboard:
 `.\.venv\Scripts\python.exe dashboard.py`
 
-Open `jobs_dashboard.html` in a browser. The dashboard adapts to mobile, tablet, and desktop screens; use its search and filters to find listings. The generated HTML and local job database are not included in Git.
+Open `jobs_dashboard.html` in a browser. The dashboard adapts to mobile, tablet, and desktop screens; use its country and IT-category filters, navigation menus, and search to find listings. The country selector lists all ISO countries with India first and shows the number of matching jobs. Country comes from the listing location, known city, or source URL; unavailable locations are labeled rather than guessed. Jobs are matched using their title and source category rather than broad description keywords, reducing unrelated results. The generated HTML and local job database are not included in Git.
 
 ## Web app entrypoint
 For WSGI-compatible Python hosts, use `main:app` as the application entrypoint. The dashboard is served at `/`; `/health` is available for health checks. If no local job database exists, the first dashboard request fetches listings and initializes it. On Vercel, SQLite uses `/tmp` because the deployment filesystem is read-only; that temporary database is not durable across instance restarts.
