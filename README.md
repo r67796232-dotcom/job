@@ -21,7 +21,7 @@ After running the job scanner, create or refresh the searchable dashboard:
 Open `jobs_dashboard.html` in a browser. The dashboard adapts to mobile, tablet, and desktop screens; use its search and filters to find listings. The generated HTML and local job database are not included in Git.
 
 ## Web app entrypoint
-For WSGI-compatible Python hosts, use `main:app` as the application entrypoint. The dashboard is served at `/`; `/health` is available for health checks. If no local job database exists, the first dashboard request fetches listings and initializes it.
+For WSGI-compatible Python hosts, use `main:app` as the application entrypoint. The dashboard is served at `/`; `/health` is available for health checks. If no local job database exists, the first dashboard request fetches listings and initializes it. On Vercel, SQLite uses `/tmp` because the deployment filesystem is read-only; that temporary database is not durable across instance restarts.
 
 ## Gmail SMTP
 Use a Google App Password, not your normal Gmail password. Google requires 2-Step Verification before creating an App Password. If you use another provider, update SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD to its SMTP settings. Never share or upload `.env`.

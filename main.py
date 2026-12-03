@@ -4,11 +4,13 @@ from email.message import EmailMessage
 from pathlib import Path
 import requests
 from dotenv import load_dotenv
+from dashboard import database_path, load_jobs, render_dashboard
 
 load_dotenv()
+
 logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO"), format="%(asctime)s %(levelname)s: %(message)s")
 log = logging.getLogger("job-alert")
-DB = os.getenv("DB_PATH","jobs.sqlite3")
+DB = str(database_path())
 DAYS_BACK = int(os.getenv("DAYS_BACK","7"))
 MAX_EMAIL_JOBS = int(os.getenv("MAX_EMAIL_JOBS","100"))
 IT_TERMS = ("software","developer","engineer","programmer","frontend","front-end","backend","back-end",
@@ -75,6 +77,7 @@ def is_it(job):
     return any(term in text for term in IT_TERMS)
 
 def store_new(jobs):
+    Path(DB).parent.mkdir(parents=True, exist_ok=True)
     con=sqlite3.connect(DB)
     con.execute("""CREATE TABLE IF NOT EXISTS jobs(
     fingerprint TEXT PRIMARY KEY, source TEXT, source_id TEXT, title TEXT, company TEXT,
@@ -150,8 +153,6 @@ def app(environ, start_response):
         content_type = "text/plain; charset=utf-8"
         body = b"Method not allowed"
     elif path in ("/", "/index.html", "/dashboard.html"):
-        from dashboard import load_jobs, render_dashboard
-
         if not Path(DB).is_file():
             store_new(fetch_jobs())
         status = "200 OK"

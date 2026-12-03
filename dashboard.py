@@ -1,21 +1,29 @@
 import json
 import os
 import sqlite3
+import tempfile
 from contextlib import closing
 from pathlib import Path
 
 
-DATABASE = Path(os.getenv("DB_PATH", "jobs.sqlite3"))
+def database_path():
+    configured = Path(os.getenv("DB_PATH", "jobs.sqlite3"))
+    if os.getenv("VERCEL") and not configured.is_absolute():
+        return Path(tempfile.gettempdir()) / configured.name
+    return configured
+
+
 OUTPUT = Path(__file__).with_name("jobs_dashboard.html")
 
 
 def load_jobs():
-    if not DATABASE.is_file():
+    database = database_path()
+    if not database.is_file():
         raise FileNotFoundError(
-            f"Job database not found: {DATABASE}. Run main.py first."
+            f"Job database not found: {database}. Run main.py first."
         )
 
-    with closing(sqlite3.connect(DATABASE)) as connection:
+    with closing(sqlite3.connect(database)) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """
